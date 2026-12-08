@@ -26,8 +26,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Git LFS cache key
+        id: lfs
+        shell: bash
+        run: echo "key=lfs-v1-$(git lfs ls-files --long | sort | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      # Reuse the object store from branch CI before fetching from Git LFS.
+      - name: Restore Git LFS objects
+        uses: actions/cache/restore@v4
         with:
-          lfs: true
+          path: .git/lfs/objects
+          key: ${{ steps.lfs.outputs.key }}
+          restore-keys: lfs-v1-
+          enableCrossOsArchive: true
+      - name: Fetch missing Git LFS objects
+        run: git lfs pull
       - name: Release the LFS object store
         shell: bash
         run: rm -rf .git/lfs/objects
@@ -41,6 +53,20 @@ jobs:
       - name: Build and test portable Linux (Debian 12)
         if: runner.os == 'Linux'
         run: bash scripts/build-portable.sh linux
+      - name: Report portable Linux test failures
+        if: failure() && runner.os == 'Linux'
+        run: python3 scripts/ci-test-failures.py build/portable-linux
+      - name: Preserve portable Linux test diagnostics
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-tests-portable-linux
+          path: |
+            build/portable-linux/test-results.xml
+            build/portable-linux/Testing/Temporary/LastTest.log
+            build/portable-linux/Testing/Temporary/LastTestsFailed.log
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Light folder and asset containers (Linux)
         if: runner.os == 'Linux'
         env:
@@ -201,12 +227,13 @@ jobs:
           python3 scripts/asset-release.py "$catalog" asset-release.json
           cat > release-notes.md <<'NOTES'
           Versões portáteis para Linux x64 (glibc 2.36+) e Windows x64.
-          Versão leve (`-light`): pacote pequeno; ao abrir, baixa os dados visuais essenciais
-          (~63 MB) e completa o restante em segundo plano. Versão completa: tudo incluído, offline.
+          A versão leve (`-light`) baixa os dados visuais essenciais ao abrir e completa o restante
+          em segundo plano. A versão completa inclui todos os assets e funciona offline.
           Baixe todos os volumes `.zip.001`, `.zip.002`, etc. do seu sistema na mesma pasta.
           Abra `.zip.001` com 7-Zip e extraia. Abra AlbertEngine / AlbertEngine.exe na pasta extraída.
-          Se houver apenas um `.zip`, extraia normalmente. A versão completa já inclui todos os assets.
-          Driver OpenGL 3.3+ necessário. Nenhuma instalação do Albert é exigida.
+          Se houver apenas um `.zip`, extraia normalmente.
+          Driver com suporte a Vulkan no Linux e a Direct3D 12 ou Vulkan no Windows.
+          Nenhuma instalação do Albert é exigida.
           Os arquivos `.sha256` permitem conferir a integridade dos downloads.
           NOTES
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then

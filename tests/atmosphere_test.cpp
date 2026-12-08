@@ -282,7 +282,14 @@ int main(){
                 float shine[232]{};shine[0]=shine[5]=shine[10]=shine[15]=1;shine[40]=1;shine[43]=1;shine[107]=1; // View identity, the sun towards +x, the Earth at the origin.
                 WGPUBuffer shineBuffer=wgpuDeviceCreateBuffer(gpu->device(),&fd);wgpuQueueWriteBuffer(gpu->queue(),shineBuffer,0,shine,sizeof shine);
                 const std::string lunarCode=std::string(albert::gpu::prelude)+albert::gpu::atmosphereWgsl+albert::gpu::air+albert::gpu::photometry+R"(
-@group(0) @binding(16) var<storage, read_write> probe: array<vec4f>;
+struct LunarProbe {
+    phases: array<f32, 16>,
+    limb: vec4f,
+    earthIrradiance: vec4f,
+    earthDirection: vec4f,
+    sky: vec4f,
+}
+@group(0) @binding(16) var<storage, read_write> probe: LunarProbe;
 fn disc(alpha: f32) -> f32 { // A uniform R30 = 0.064 disc seen along +z, the sun `alpha` degrees off the line of sight: I/F summed over its projection.
     let n = 160; let l = vec3f(sin(radians(alpha)), 0.0, cos(radians(alpha))); var sum = 0.0;
     for (var i = 0; i < n; i++) { for (var j = 0; j < n; j++) {
@@ -290,21 +297,27 @@ fn disc(alpha: f32) -> f32 { // A uniform R30 = 0.064 disc seen along +z, the su
         if (s < 1.0) { let p = vec3f(x, y, sqrt(1.0 - s)); let mu0 = dot(p, l); if (mu0 > 0.0) { sum += lunarFactor(mu0, p.z, alpha, 0.064); } } } }
     return sum;
 }
-@compute @workgroup_size(1) fn main() {
-    for (var k = 0u; k < 4u; k++) {
-        let a = select(select(select(vec4f(100.0, 110.0, 120.0, 0.0), vec4f(70.0, 80.0, 90.0, 97.0), k == 2u), vec4f(30.0, 40.0, 50.0, 60.0), k == 1u), vec4f(1.55, 7.0, 10.0, 20.0), k == 0u);
-        probe[k] = vec4f(disc(a.x), disc(a.y), disc(a.z), disc(a.w));
+@compute @workgroup_size(1) fn main(@builtin(workgroup_id) id: vec3u) {
+    let phase = id.x;
+    if (phase < 16u) {
+        // Keep each disc below llvmpipe's per-invocation loop limit.
+        let phaseGroup = phase / 4u;
+        let early = select(vec4f(1.55, 7.0, 10.0, 20.0), vec4f(30.0, 40.0, 50.0, 60.0), phaseGroup == 1u);
+        let late = select(vec4f(70.0, 80.0, 90.0, 97.0), vec4f(100.0, 110.0, 120.0, 0.0), phaseGroup == 3u);
+        let angles = select(early, late, phaseGroup >= 2u);
+        probe.phases[phase] = disc(angles[phase % 4u]);
+        return;
     }
     // Full phase along the equator, 0.5, 0.8 and 0.95 of the radius out, and the centre: no limb darkening.
-    probe[4] = vec4f(lunarFactor(0.866, 0.866, 0.0, 0.064), lunarFactor(0.6, 0.6, 0.0, 0.064), lunarFactor(0.3122, 0.3122, 0.0, 0.064), lunarFactor(1.0, 1.0, 0.0, 0.064));
+    probe.limb = vec4f(lunarFactor(0.866, 0.866, 0.0, 0.064), lunarFactor(0.6, 0.6, 0.0, 0.064), lunarFactor(0.3122, 0.3122, 0.0, 0.064), lunarFactor(1.0, 1.0, 0.0, 0.064));
     // Earthshine at full Earth and at quadrature 60.27 radii out, and 1.2 radii out (the air's domain); towards the Earth.
-    probe[5] = vec4f(earthLight(vec3f(60.27, 0.0, 0.0)).w, earthLight(vec3f(0.0, 60.27, 0.0)).w, earthLight(vec3f(1.2, 0.0, 0.0)).w, 0.0);
-    probe[6] = vec4f(earthLight(vec3f(60.27, 0.0, 0.0)).xyz, 0.0);
+    probe.earthIrradiance = vec4f(earthLight(vec3f(60.27, 0.0, 0.0)).w, earthLight(vec3f(0.0, 60.27, 0.0)).w, earthLight(vec3f(1.2, 0.0, 0.0)).w, 0.0);
+    probe.earthDirection = vec4f(earthLight(vec3f(60.27, 0.0, 0.0)).xyz, 0.0);
     let s = skyRadiance(vec3f(0.0, 0.0, 6400.0), vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, 1.0));
-    probe[7] = vec4f(s.radiance, s.transmittance.g); // The tables bound as elsewhere.
+    probe.sky = vec4f(s.radiance, s.transmittance.g); // The tables bound as elsewhere.
 }
 )";
-                const auto lunar=run("probe:lunar",lunarCode,shineBuffer);wgpuBufferRelease(shineBuffer);
+                const auto lunar=run("probe:lunar",lunarCode,shineBuffer,nullptr,nullptr,nullptr,17);wgpuBufferRelease(shineBuffer);
                 const double angles[]{1.55,7,10,20,30,40,50,60,70,80,90,97,100,110,120};
                 auto at=[&](double alpha){for(int k=0;k<15;++k)if(angles[k]==alpha)return -2.5*std::log10(lunar[static_cast<std::size_t>(k)]/lunar[4]);return 1e9;}; // Magnitudes past 30 degrees.
                 const double rolo[][2]{{20,-.263},{40,.262},{50,.530},{60,.810},{70,1.109},{80,1.434},{90,1.793},{97,2.067}};

@@ -285,6 +285,12 @@ foram criadas. Não fazer merge/tag automaticamente.
 
 Não declarar Windows verde sem consultar o Actions do último commit.
 
+**Release portátil (8/12/2026).** O `webgpu_atmosphere` falhou no Debian 12 com
+Mesa 22.3.6 ao calcular todas as fases lunares em uma única invocação. O teste
+agora calcula uma fase por grupo de trabalho e conserva a grade de 160 × 160 e
+os limites de fotometria. O workflow portátil reaproveita o cache LFS do CI e
+publica anotações e logs do CTest quando o Linux falha.
+
 **Erros do CI sem login:** os builds gravam a saída (`build-windows.log`,
 `build-linux.log`) e, se falharem, `scripts/ci-errors.py` publica erros únicos de
 compilador, linker, CMake e scripts PowerShell como anotações, legíveis pela API
