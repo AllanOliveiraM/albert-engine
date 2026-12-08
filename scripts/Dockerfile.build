@@ -1,9 +1,13 @@
 # Debian 12 provides a glibc 2.36 baseline for the portable Linux folder.
 FROM debian:12-slim
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Debian 12's Mesa 22.3 lavapipe crashes when rendering volumetric effects.
+RUN printf '%s\n' 'deb http://deb.debian.org/debian bookworm-backports main' \
+    > /etc/apt/sources.list.d/bookworm-backports.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build pkg-config ca-certificates \
-    libssl-dev xorg-dev libglu1-mesa-dev libvulkan1 mesa-vulkan-drivers \
+    libssl-dev xorg-dev libglu1-mesa-dev libvulkan1 \
     g++-mingw-w64-x86-64-posix python3 git \
+    && apt-get install -y --no-install-recommends -t bookworm-backports mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /work
 ENTRYPOINT ["/bin/bash"]

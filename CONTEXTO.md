@@ -288,8 +288,10 @@ Não declarar Windows verde sem consultar o Actions do último commit.
 **Release portátil (8/12/2026).** O `webgpu_atmosphere` falhou no Debian 12 com
 Mesa 22.3.6 ao calcular todas as fases lunares em uma única invocação. O teste
 agora calcula uma fase por grupo de trabalho e conserva a grade de 160 × 160 e
-os limites de fotometria. O workflow portátil reaproveita o cache LFS do CI e
-publica anotações e logs do CTest quando o Linux falha.
+os limites de fotometria. A suíte também reproduziu um `SIGSEGV` no lavapipe
+do Mesa 22.3.6 ao renderizar volumes em `visual_webgpu`. O container usa o Mesa
+de `bookworm-backports` para rodar a suíte com a glibc 2.36. O workflow portátil
+reaproveita o cache LFS do CI e publica anotações e logs do CTest quando o Linux falha.
 
 **Erros do CI sem login:** os builds gravam a saída (`build-windows.log`,
 `build-linux.log`) e, se falharem, `scripts/ci-errors.py` publica erros únicos de

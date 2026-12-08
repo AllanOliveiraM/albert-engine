@@ -169,6 +169,9 @@ O workflow `.github/workflows/release.yml` gera Linux x64 em Debian 12
 (glibc 2.36+) e Windows x64 com MSVC no Windows Server 2022. As dependências
 continuam declaradas pelo projeto; não instala o Albert na máquina de destino.
 Os dois builds e testes precisam passar antes da publicação automática.
+No Debian 12, o container usa o Mesa de `bookworm-backports` para os testes
+WebGPU via lavapipe. O Mesa 22.3 da distribuição trava ao renderizar efeitos
+volumétricos. O pacote portátil usa a glibc 2.36 e o driver Vulkan do sistema.
 
 Para testar sem publicar, abra **Actions → Portable releases → Run workflow**.
 Os artefatos `portable-linux-x64` e `portable-windows-x64` ficam disponíveis
